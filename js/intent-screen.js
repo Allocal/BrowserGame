@@ -1,7 +1,6 @@
-    // ======================= ЭКРАН: бой по намерениям (прототип, только маг против волка) =======================
+    // ======================= ЭКРАН: бой по намерениям =======================
     // Использует общий экран боя (фигуры, полоски здоровья и маны, журнал, итог); заменяет только панель управления.
-    const INTENT_ENEMIES = ["wolf"];                        // виды врагов, для которых включён новый бой
-    const MAGE_SLOTS = ["frostBolt", "barrier", "timidity"]; // три слота-роли мага: атака, защита, контроль
+    const INTENT_ENEMIES = ["wolf"]; // виды врагов, для которых включён новый бой (пока прототип: маг против волка)
     let intentAutoOn = false;
     let intentAutoTimer = null;
     const INTENT_AUTO_DELAY = 700; // пауза между ходами автопилота, мс
@@ -36,7 +35,9 @@
       el("battle-progress").textContent = progressText;
       el("player-name").textContent = player.name;
       el("player-max").textContent = player.maxHealth;
-      el("player-gear-name").textContent = `${player.gear.name} · заклинание: урон ${rangeText(player.spellDamage)}${armorLine(player.gear)}${dodgeLine(player)}`;
+      const attack = player.spellDamage ? `заклинание: урон ${rangeText(player.spellDamage)}` : `урон за удар: ${damageText(player)}`;
+      const shield = player.gear.shield ? ` · щит: защита −${Math.round(SHIELD_GUARD * player.gear.shield * 100)}%` : "";
+      el("player-gear-name").textContent = `${player.gear.name} · ${attack}${shield}${armorLine(player.gear)}${dodgeLine(player)}`;
       el("player-figure").innerHTML = figureSvg(player.gear, false);
       showBot(bot);
       showScreen("battle");
@@ -50,11 +51,11 @@
       el("intent-hint").textContent = `${game.bot.name}: ${intentHint(step, game.move)}`;
       const box = el("intent-buttons");
       box.replaceChildren();
-      const keys = canUseSkill(game, "staffHit") ? [...MAGE_SLOTS, "staffHit"] : MAGE_SLOTS; // запасной удар появляется, когда нет маны
+      const keys = game.fallback && canUseSkill(game, game.fallback) ? [...game.skillSet, game.fallback] : game.skillSet; // запасное появляется, когда больше ничего нельзя
       keys.forEach(key => {
         const skill = INTENT_SKILLS[key];
         const cd = game.cooldowns[key] ?? 0;
-        const note = cd > 0 ? `через ${cd} ход.` : (game.player.mana < skill.cost ? "не хватает маны" : `мана −${skill.cost}`);
+        const note = cd > 0 ? `через ${cd} ход.` : (game.player.mana < skill.cost ? "не хватает маны" : (skill.cost > 0 ? `мана −${skill.cost}` : (skill.cooldown > 0 ? `перезарядка ${skill.cooldown} ход.` : "без ограничений")));
         const btn = document.createElement("button");
         btn.className = "intent-skill";
         const rank = game.skillRanks[key] ? ` · ранг ${game.skillRanks[key]}` : "";
@@ -69,7 +70,8 @@
       auto.disabled = game.over;
       auto.addEventListener("click", () => setIntentAuto(!intentAutoOn));
       box.appendChild(auto);
-      const weak = game.weakenTurns > 0 ? ` · ${game.bot.name} ослаблен ещё на ${game.weakenTurns} ход.` : "";
+      const weak = (game.weakenTurns > 0 ? ` · ${game.bot.name} ослаблен ещё на ${game.weakenTurns} ход.` : "")
+        + (game.bleed.turns > 0 ? ` · кровотечение ещё ${game.bleed.turns} ход.` : "");
       const { rank, percent } = knowledgeRank(journey.player.knowledge, game.monsterKind);
       el("intent-info").textContent = `Знание врагов: ступень ${rank} (${percent}%)${weak}`;
     }
@@ -116,11 +118,20 @@
       if (!RANKED_SKILLS.includes(skillKey)) return null;
       const pts = journey.player.skillPoints;
       const before = skillRank(pts[skillKey]).rank;
-      pts[skillKey] += skillPointsFor(skillKey, MOVES[movePlayed].kind);
+      pts[skillKey] += skillPointsFor(skillKey, movePlayed);
       const after = skillRank(pts[skillKey]).rank;
       if (after === before) return null;
       game.skillRanks[skillKey] = after;
       return after;
+    }
+
+    // Что случилось с врагом от сработавшего воздействия: строка журнала по типу эффекта.
+    function effectText(fx, bot) {
+      if (fx.weaken) return `${bot} дрогнул и бьёт слабее ещё ${fx.turns} хода`;
+      if (fx.bleed) return `рана кровоточит ещё ${fx.turns} хода`;
+      if (fx.stun) return `${bot} падает и пропустит следующий ход`;
+      if (fx.taunt) return `${bot} в ярости: следующим ходом ударит тяжело`;
+      return "сработало";
     }
 
     function logIntentTurn(skillKey, result) {
@@ -128,18 +139,18 @@
       const { hero, enemy, movePlayed } = result;
       const bot = game.bot.name;
       const lines = [{ text: `Ход ${game.turn}`, cls: "turn-title" }];
-      // Своё действие.
-      if (skill.delivery === "bolt") {
-        if (hero.dodged) lines.push({ text: `«${skill.name}» не попала: ${bot} уклонился`, cls: "miss" });
-        else if (hero.damage > 0) lines.push({ text: `«${skill.name}»: ${hero.crit ? "★ КРИТИЧЕСКОЕ ЗАКЛИНАНИЕ! " : ""}попал (-${hero.damage})`, cls: hero.crit ? "crit" : "good" });
-        else lines.push({ text: `«${skill.name}» пролетела мимо: ${bot} ушёл с линии удара`, cls: "miss" });
-      } else if (skill.effect) {
-        lines.push({ text: hero.effectApplied
-          ? `«${skill.name}»: ${bot} дрогнул и бьёт слабее ещё ${skill.effect.turns} хода`
-          : `«${skill.name}»: ${bot} не поддался`, cls: hero.effectApplied ? "good" : "miss" });
-      } else {
-        lines.push({ text: hero.damage > 0 ? `«${skill.name}»: ты прикрываешься и бьёшь слабо (-${hero.damage})` : `Ты применяешь «${skill.name}»`, cls: hero.damage > 0 ? "good" : "info" });
+      // Своё действие: удар (если умение бьёт против этого приёма), затем воздействие.
+      const deals = skill.vs[vsKind(movePlayed)].deal > 0;
+      const critWord = skill.source === "spell" ? "★ КРИТИЧЕСКОЕ ЗАКЛИНАНИЕ! " : "★ КРИТИЧЕСКИЙ УДАР! ";
+      if (!deals) lines.push({ text: `Ты применяешь «${skill.name}»`, cls: "info" });
+      else if (hero.dodged) lines.push({ text: `«${skill.name}»: ${bot} уклонился`, cls: "miss" });
+      else lines.push({ text: `«${skill.name}»: ${hero.crit ? critWord : ""}попал (-${hero.damage})`, cls: hero.crit ? "crit" : "good" });
+      if (skill.effect) {
+        lines.push(hero.effectApplied
+          ? { text: `«${skill.name}»: ${effectText(skill.effect, bot)}`, cls: "good" }
+          : { text: `«${skill.name}»: ${bot} не поддался`, cls: "miss" });
       }
+      if (result.bleedDamage > 0) lines.push({ text: `${bot}: рана кровоточит (-${result.bleedDamage})`, cls: "good" });
       // Что сделал враг.
       lines.push({ text: `${bot}: ${MOVES[movePlayed].name}`, cls: "info" });
       if (enemy.hits.length === 0) lines.push({ text: "Он не нападает", cls: "miss" });

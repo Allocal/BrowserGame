@@ -27,6 +27,7 @@
       return {
         name: label ?? (names.length ? names.join(" + ") : "Без снаряжения"),
         strikes, blocks, hits, armor, armorPieces,
+        shield: offIsShield ? off.blocks : 0, // в бою по намерениям щит усиливает защиту (SHIELD_GUARD в intent-combat.js)
         mainShape: main ? main.shape : null,
         offShape: off ? off.shape : null
       };
@@ -85,7 +86,8 @@
         def.armor.forEach((a, zone) => { if (a > 0) gear.armorPieces.push({ zone, color: "#4a4f5c" }); });
       }
       return {
-        name: def.name, art: def.art ?? null, style: def.style ?? null, gear, dodgeRating: def.dodge ?? 0, accuracy: def.accuracy ?? 0, critRating: def.critRating ?? 0, critResist: def.critResist ?? 0, penetration: def.penetration ?? 0, magicResist: def.magicResist ?? 0,
+        // kind — вид врага для боя по намерениям (приёмы, знание)
+        name: def.name, kind: def.kind ?? null, art: def.art ?? null, style: def.style ?? null, gear, dodgeRating: def.dodge ?? 0, accuracy: def.accuracy ?? 0, critRating: def.critRating ?? 0, critResist: def.critResist ?? 0, penetration: def.penetration ?? 0, magicResist: def.magicResist ?? 0,
         health: def.health, maxHealth: def.health,
         strikeDamages: gear.hits.map(() => ({ min: def.dmg[0], max: def.dmg[1], crit: def.crit ?? ENEMY_CRIT, critBase: def.crit ?? ENEMY_CRIT }))
       };

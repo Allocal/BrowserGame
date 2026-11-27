@@ -139,7 +139,7 @@
     function arenaEnemyDef(f) {
       const L = f.level;
       return {
-        name: f.name, health: 25 + 9 * L, dmg: f.dmg, gear: f.gear, magicResist: Math.floor(ENEMY_MAGIC_RESIST_PER_LEVEL * L),
+        name: f.name, kind: "fighter", health: 25 + 9 * L, dmg: f.dmg, gear: f.gear, magicResist: Math.floor(ENEMY_MAGIC_RESIST_PER_LEVEL * L),
         armor: [Math.floor(0.4 * L), Math.floor(0.6 * L), Math.floor(0.4 * L), Math.floor(0.3 * L)]
       };
     }
