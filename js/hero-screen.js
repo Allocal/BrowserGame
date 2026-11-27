@@ -463,7 +463,7 @@
       const e = stop.enemy;
       const bot = createEnemy(e);
 
-      startBattle(fighter, bot, stop.intro, progressText(), outcome => {
+      startIntentBattle(fighter, bot, stop.intro, progressText(), outcome => {
         recordFight("road", outcome);
         if (outcome === "win") {
           journey.player.health = fighter.health;

@@ -296,7 +296,7 @@
       const bot = createEnemy(arenaEnemyDef(f));
       const label = mode === "promo" ? "Бой за повышение" : (mode === "rated" ? "Бой за ранг" : "Арена");
       saveGame("capital");
-      startBattle(fighter, bot, `${label}. Твой соперник: ${f.name}, уровень ${f.level}.`, `${label}: ${f.name}`, outcome => {
+      startIntentBattle(fighter, bot, `${label}. Твой соперник: ${f.name}, уровень ${f.level}.`, `${label}: ${f.name}`, outcome => {
         recordFight("arena", outcome);
         p.regenAt = Date.now(); // после боя отсчёт восстановления начинается заново
         if (catIdx >= 0) a.offers[catIdx] = null; // после боя с этим соперником предложение обновляется

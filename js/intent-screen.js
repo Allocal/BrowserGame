@@ -1,13 +1,10 @@
     // ======================= ЭКРАН: бой по намерениям =======================
     // Использует общий экран боя (фигуры, полоски здоровья и маны, журнал, итог); заменяет только панель управления.
-    const INTENT_ENEMIES = ["wolf"]; // виды врагов, для которых включён новый бой (пока прототип: маг против волка)
     let intentAutoOn = false;
     let intentAutoTimer = null;
     const INTENT_AUTO_DELAY = 700; // пауза между ходами автопилота, мс
     // Элементы старой панели управления (зоны, ход, авто), которые в новом бою не нужны.
     const ZONE_CONTROLS = ["strike-title", "strike-zones", "strike-reset", "block-title", "block-zones", "turn-btn", "auto-btn"];
-
-    const useIntentBattle = (player, kind) => player.classKey === "mage" && INTENT_ENEMIES.includes(kind);
 
     function setIntentMode(on) {
       el("intent-controls").hidden = !on;
@@ -15,7 +12,9 @@
       if (on) ["skill-btn", "speed-btn", "tactic-btn"].forEach(id => { el(id).hidden = true; });
     }
 
-    function startIntentBattle(player, bot, kind, introText, progressText, finishHandler) {
+    // Все бои игры идут здесь. Вид врага (приёмы, знание) берётся из bot.kind.
+    function startIntentBattle(player, bot, introText, progressText, finishHandler) {
+      const kind = bot.kind;
       journey.player.knowledge ??= cleanKnowledge(); // знание хранится у настоящего героя, а не у копии на время боя
       journey.player.skillPoints ??= cleanSkillPoints(); // очки умений тоже
       const pts = journey.player.skillPoints;
