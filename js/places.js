@@ -79,7 +79,7 @@
       if (!p.classChosen) {
         el("teacher-text").textContent = "Старый воин оглядывает тебя: «Для начала скажи, кем ты хочешь стать. Очки, вложенные в характеристики, вернутся к тебе, если ты выберешь магию. Вещи останутся при тебе.»";
         box.appendChild(infoCard({ icon: "sword", iconSize: 34, title: "Воин", sub: "Бьёт оружием, держит удары щитом и бронёй. Следующим шагом выберешь направление.", cls: teacherArmed === "class:warrior" ? "promo-card" : "", buttons: confirmButtons("class:warrior", () => chooseClass("warrior")) }));
-        box.appendChild(infoCard({ icon: "flask", iconSize: 34, title: "Маг", sub: "Бьёт заклинаниями: их не держит блок. Меньше здоровья, нет щита. Появляются Интеллект, мана и книга заклинаний.", cls: teacherArmed === "class:mage" ? "promo-card" : "", buttons: confirmButtons("class:mage", () => chooseClass("mage")) }));
+        box.appendChild(infoCard({ icon: "flask", iconSize: 34, title: "Маг", sub: "Бьёт заклинаниями: их гасит только сопротивление магии. Меньше здоровья, нет щита. Появляются Интеллект, мана и книга заклинаний.", cls: teacherArmed === "class:mage" ? "promo-card" : "", buttons: confirmButtons("class:mage", () => chooseClass("mage")) }));
         return;
       }
       if (p.classKey === "warrior" && !p.direction) {
@@ -90,51 +90,14 @@
         }
         return;
       }
-      el("teacher-text").textContent = `Ты уже выбрал путь: ${pathNameOf(p)}. Здесь можно выучить умения за жетоны арены и выбрать, какое взять в бой.`;
-      const a = p.arena;
-      for (const key in SKILLS) {
-        const s = SKILLS[key];
-        if (!skillAllowed(p, s)) continue;
-        const learned = p.skills.learned.includes(key);
-        const rankOk = a.rank >= s.rank;
-        const inSlot = p.skills.equipped === key;
-        const chips = learned ? [] : [chip(`${s.cost}`, a.tokens < s.cost ? "dim" : "gold", "token")].concat(rankOk ? [] : [chip(`Ранг «${ARENA_RANKS[s.rank].name}»`, "dim", "lock")]);
-        box.appendChild(infoCard({ icon: "star", iconSize: 34, title: s.name, sub: `${s.description} Перезарядка: ${s.cooldown} ходов.`, cls: inSlot ? "promo-card" : (learned || rankOk ? "" : "empty"), chips,
-          buttons: [learned
-            ? makeButton(inSlot ? "В слоте" : "Взять в бой", () => equipSkill(key), inSlot)
-            : makeButton("Выучить", () => learnSkill(key), !rankOk || a.tokens < s.cost)] }));
-      }
-    }
-
-    // Первое умение пути даётся бесплатно, чтобы новичок сразу попробовал систему (а герои, выбравшие путь до умений, не покупали его).
-    function grantFirstSkill(p) {
-      if (p.skills.learned.length > 0) return;
-      const key = Object.keys(SKILLS).find(k => SKILLS[k].rank === 0 && (SKILLS[k].scope === p.direction || SKILLS[k].scope === p.classKey));
-      if (!key) return;
-      p.skills.learned.push(key);
-      p.skills.equipped = key;
-    }
-
-    function skillAllowed(p, s) {
-      return s.scope === "any" || s.scope === p.classKey || s.scope === p.direction;
-    }
-
-    function learnSkill(key) {
-      const p = journey.player, s = SKILLS[key], a = p.arena;
-      if (p.skills.learned.includes(key) || !skillAllowed(p, s) || a.rank < s.rank || a.tokens < s.cost) return;
-      a.tokens -= s.cost;
-      p.skills.learned.push(key);
-      if (!p.skills.equipped) p.skills.equipped = key;
-      saveGame("capital");
-      renderTeacher();
-    }
-
-    function equipSkill(key) {
-      const p = journey.player;
-      if (!p.skills.learned.includes(key)) return;
-      p.skills.equipped = key;
-      saveGame("capital");
-      renderTeacher();
+      // Путь выбран: учитель показывает умения пути. Позже здесь можно будет поднимать ранг выше стены и учить новые умения.
+      el("teacher-text").textContent = `Ты уже выбрал путь: ${pathNameOf(p)}. «Твои умения растут в бою. Когда упрёшься в ${SKILL_WALL}-й ранг, приходи: дальше без учителя не продвинешься.»`;
+      const pts = p.skillPoints ?? cleanSkillPoints();
+      heroSkillSet(p).forEach(key => {
+        const s = INTENT_SKILLS[key];
+        const { rank } = skillRank(pts[key]);
+        box.appendChild(infoCard({ icon: p.classKey === "mage" ? "flask" : "sword", iconSize: 34, title: s.name, sub: s.hint, chips: [chip(`ранг ${rank}`, rank === SKILL_WALL ? "gold" : "dim", "star")] }));
+      });
     }
 
     // Возвращаем потраченные очки: характеристики откатываются к стартовым, очки идут в «свободные».
@@ -153,7 +116,6 @@
         p.direction = null;
         enforceClassGear(p);
       }
-      grantFirstSkill(p);
       refreshDerived(p);
       p.health = Math.min(p.health, p.maxHealth);
       teacherArmed = null;
@@ -168,7 +130,6 @@
       const p = journey.player;
       refundStats(p);
       p.direction = key;
-      grantFirstSkill(p);
       refreshDerived(p);
       p.health = Math.min(p.health, p.maxHealth);
       teacherArmed = null;

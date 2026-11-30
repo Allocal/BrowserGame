@@ -3,14 +3,6 @@
     let intentAutoOn = false;
     let intentAutoTimer = null;
     const INTENT_AUTO_DELAY = 700; // пауза между ходами автопилота, мс
-    // Элементы старой панели управления (зоны, ход, авто), которые в новом бою не нужны.
-    const ZONE_CONTROLS = ["strike-title", "strike-zones", "strike-reset", "block-title", "block-zones", "turn-btn", "auto-btn"];
-
-    function setIntentMode(on) {
-      el("intent-controls").hidden = !on;
-      ZONE_CONTROLS.forEach(id => { el(id).hidden = on; });
-      if (on) ["skill-btn", "speed-btn", "tactic-btn"].forEach(id => { el(id).hidden = true; });
-    }
 
     // Все бои игры идут здесь. Вид врага (приёмы, знание) берётся из bot.kind.
     function startIntentBattle(player, bot, introText, progressText, finishHandler) {
@@ -19,10 +11,6 @@
       journey.player.skillPoints ??= cleanSkillPoints(); // очки умений тоже
       const pts = journey.player.skillPoints;
       game = createIntentGame(player, bot, kind, Object.fromEntries(RANKED_SKILLS.map(key => [key, skillRank(pts[key]).rank])));
-      game.reserve = []; // общий showBot спрашивает очередь врагов; в новом бою она пока пустая
-      skillArmed = false;
-      setAuto(false);
-      setIntentMode(true);
       setIntentAuto(false);
       onBattleFinish = finishHandler;
       el("log").replaceChildren();

@@ -6,15 +6,13 @@
       return eq;
     }
 
-    // Из надетого считаем число ударов и блоков, бонусы урона и названия. Всё остальное опирается на этот результат.
+    // Из надетого считаем удары каждой руки, броню, щит и названия. Всё остальное опирается на этот результат.
     function gearFromEquipment(eq, label) {
       const main = itemOf(eq.mainHand);
       const off = itemOf(eq.offHand);
       const offIsWeapon = off !== null && off.type === "weapon1h";
       const offIsShield = off !== null && off.type === "shield";
 
-      const strikes = 1 + (offIsWeapon ? 1 : 0);
-      const blocks = 1 + (offIsWeapon ? 1 : 0) + (offIsShield ? off.blocks : 0) + (main && main.type === "staff" ? main.blocks : 0);
       // Первый удар делается основной рукой, второй (если есть) — второй рукой.
       const asHit = w => ({ min: w.dmg[0], max: w.dmg[1], crit: w.crit, strMult: w.type === "weapon2h" ? BALANCE.twoHandStrength : 1 });
       const hits = [asHit(main ?? FISTS)];
@@ -26,8 +24,8 @@
       ARMOR_SLOTS.forEach((slot, zone) => { if (eq[slot]) armorPieces.push({ zone, color: itemOf(eq[slot]).color }); });
       return {
         name: label ?? (names.length ? names.join(" + ") : "Без снаряжения"),
-        strikes, blocks, hits, armor, armorPieces,
-        shield: offIsShield ? off.blocks : 0, // в бою по намерениям щит усиливает защиту (INTENT_TUNING.shieldGuard в intent-combat.js)
+        hits, armor, armorPieces,
+        shield: offIsShield ? off.guard : 0, // очки защиты щита: каждое срезает долю входящего урона (INTENT_TUNING.shieldGuard)
         mainShape: main ? main.shape : null,
         offShape: off ? off.shape : null
       };
@@ -67,7 +65,7 @@
         name, level: stats.level, strength: stats.strength, endurance: stats.endurance, agility: stats.agility ?? BASE_STAT,
         attention: stats.attention ?? BASE_STAT,
         intelligence: stats.intelligence ?? BASE_STAT, classKey: CLASSES[stats.classKey] ? stats.classKey : "warrior",
-        classChosen: false, spells: stats.classKey === "mage" ? ["arrow"] : [], skills: { learned: [], equipped: null },
+        classChosen: false, spells: stats.classKey === "mage" ? ["arrow"] : [],
         equipment: fullEquipment(equipment), gearLabel: label ?? null,
         xp: 0, pendingPoints: 0, inventory: {}, items: [], stats: newStats(), direction: null, copper: 0, arena: newArenaState()
       };
@@ -87,7 +85,7 @@
       }
       return {
         // kind — вид врага для боя по намерениям (приёмы, знание)
-        name: def.name, kind: def.kind ?? null, art: def.art ?? null, style: def.style ?? null, gear, dodgeRating: def.dodge ?? 0, accuracy: def.accuracy ?? 0, critRating: def.critRating ?? 0, critResist: def.critResist ?? 0, penetration: def.penetration ?? 0, magicResist: def.magicResist ?? 0,
+        name: def.name, kind: def.kind ?? null, art: def.art ?? null, gear, dodgeRating: def.dodge ?? 0, accuracy: def.accuracy ?? 0, critRating: def.critRating ?? 0, critResist: def.critResist ?? 0, penetration: def.penetration ?? 0, magicResist: def.magicResist ?? 0,
         health: def.health, maxHealth: def.health,
         strikeDamages: gear.hits.map(() => ({ min: def.dmg[0], max: def.dmg[1], crit: def.crit ?? ENEMY_CRIT, critBase: def.crit ?? ENEMY_CRIT }))
       };
@@ -107,9 +105,11 @@
       return Math.round(armor / (armor + ARMOR_K) * 100);
     }
 
-    function armorText(gear) {
-      return ZONES.map((z, i) => `${z} ${gear.armor[i]} (−${armorCutPercent(gear.armor[i])}%)`).join(", ");
-    }
+    // Броня одной цифрой: сумма брони всех вещей. В бою она гасит урон по средней (см. meanArmor в intent-combat.js).
+    const armorTotal = gear => gear.armor.reduce((a, b) => a + b, 0);
+    const armorCutOf = gear => armorCutPercent(armorTotal(gear) / gear.armor.length);
+    // Доля урона, которую срезает щит (в процентах).
+    const shieldCutOf = gear => Math.round(INTENT_TUNING.shieldGuard * (gear.shield ?? 0) * 100);
 
     // ----- смена снаряжения -----
     // Добавить в рюкзак по ключу шаблона: еда и трофеи — в стопки, снаряжение — отдельными экземплярами (обычной редкости).

@@ -1,6 +1,40 @@
     // ======================= БОЙ ПО НАМЕРЕНИЯМ: логика (не знает про экран) =======================
     // Умения, наборы путей и ранги лежат в skills.js. Здесь приёмы врагов и расчёт хода.
 
+    // ----- Общие помощники боя -----
+    // Рулетка: индекс по весам. Шарик падает на случайную точку колеса, вариант с большим весом перехватывает его чаще.
+    function weightedIndex(weights) {
+      let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < weights.length; i++) {
+        r -= weights[i];
+        if (r < 0) return i;
+      }
+      return weights.length - 1; // страховка от погрешности дробных чисел
+    }
+
+    const randInt = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
+
+    // Удар ослабляется бронёй (или сопротивлением магии) по кривой броня / (броня + ARMOR_K); минимум всегда 1.
+    function reduceDamage(raw, armor) {
+      const cut = armor / (armor + ARMOR_K);
+      return Math.max(1, Math.round(raw * (1 - cut)));
+    }
+
+    // Шанс увернуться от одного удара: очки уворота защитника против меткости нападающего. Если у бойца полей нет — 0.
+    const dodgeChance = (defender, attacker) => chanceOf(DODGE_BASE, (defender.dodgeRating ?? 0) - (attacker.accuracy ?? 0), DODGE_K);
+
+    // Шанс крита одного удара: база оружия, сдвинутая разницей очков крита атакующего и защиты от крита цели.
+    const critChance = (profile, attacker, defender) => chanceOf(profile.critBase ?? profile.crit, (attacker.critRating ?? 0) - (defender.critResist ?? 0), CRIT_K);
+
+    function getOutcome(game) {
+      const playerDead = game.player.health === 0;
+      const botDead = game.bot.health === 0;
+      if (playerDead && botDead) return "draw";
+      if (botDead) return "win";
+      if (playerDead) return "lose";
+      return null;
+    }
+
     // Приёмы врагов. kind — тип, по которому герой выбирает ответ (fast, heavy, evasive); power — сила одного удара
     // относительно обычного удара врага; hits — сколько ударов за ход. stunned — не приём, а состояние после подножки: враг не бьёт.
     const MOVES = {

@@ -240,26 +240,19 @@
     #battle .bar { box-sizing: border-box; width: 300px; height: 28px; margin: 4px auto; border-width: 7px 24px; border-image-width: 7px 24px; }
     #battle-controls { background: none; border: 18px solid transparent; border-image: url(../img/ui/panel.png) 44 fill / 18px stretch; padding: 4px 10px; }
     #battle .figure svg { height: min(260px, 30vh); } /* на низком окне бойцы ниже, чтобы панель управления поместилась */
-    /* Управление боя в две колонки: удары слева, блоки справа, кнопки хода на всю ширину — так панель ниже и помещается в низкое окно */
-    #battle-controls { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; align-items: start; }
+    /* Управление боя: умения сверху, кнопки после боя под ними на всю ширину */
+    #battle-controls { display: grid; grid-template-columns: 1fr; align-items: start; }
     #battle-controls h3 { margin: 6px 0; }
-    #strike-title { grid-column: 1; grid-row: 1; }
-    #strike-zones { grid-column: 1; grid-row: 2; }
-    #strike-reset { grid-column: 1; grid-row: 3; justify-self: start; margin-top: 8px !important; }
-    #block-title { grid-column: 2; grid-row: 1; }
-    #block-zones { grid-column: 2; grid-row: 2; }
-    #battle-controls .actions { grid-column: 1 / -1; grid-row: 4; margin-top: 6px; }
+    #battle-controls .actions { grid-column: 1 / -1; grid-row: 2; margin-top: 6px; }
     /* Лог и итог боя — отдельная прокручиваемая колонка справа внутри панели: не растягивает панель и не вылезает за рамку. Новые строки добавляются сверху. */
     #battle-controls { position: relative; padding-right: calc(clamp(240px, 21vw, 340px) + 20px); }
     #battle-log-box { position: absolute; top: 0; right: 10px; bottom: 0; width: clamp(240px, 21vw, 340px); overflow-y: auto; padding: 4px 8px; font-size: 0.9rem; background: rgba(6, 12, 20, 0.55); border-radius: 6px; }
     @media (max-height: 740px) { #battle .figure svg { height: 25vh; } }
-    #battle-controls .zones { gap: 4px; }
-    #battle-controls .zone { padding: 6px 10px; }
     #battle-log-box #result { margin: 0 0 6px; }
     #battle-log-box #log { margin-top: 6px; padding-top: 6px; }
 
-    /* ----- Бой по намерениям: намёк врага и три кнопки умений занимают левую часть панели вместо зон ----- */
-    #intent-controls { grid-column: 1 / -1; grid-row: 1 / 4; }
+    /* ----- Бой по намерениям: намёк врага и кнопки умений ----- */
+    #intent-controls { grid-column: 1 / -1; grid-row: 1; }
     #intent-hint { font-size: 1.15rem; margin: 6px 0 10px; }
     .intent-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
     .intent-skill { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 150px; max-width: 230px; padding: 8px 14px; text-align: left; }

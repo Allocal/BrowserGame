@@ -1,12 +1,6 @@
     // ======================= ЗАПУСК =======================
-    fillPresetSelect(el("player-gear"), "weaponShield");
-    el("player-gear").appendChild(new Option("Маг (заклинания)", "mage")); // только для игрока: у бота нет логики заклинаний
-    fillPresetSelect(el("bot-gear"), "weapon");
     el("journey-btn").addEventListener("click", onNewGameClick);
     el("continue-btn").addEventListener("click", loadGame);
-    el("training-btn").addEventListener("click", () => showScreen("training-setup"));
-    el("training-back-btn").addEventListener("click", () => showScreen("menu"));
-    el("start-btn").addEventListener("click", startTraining);
     el("levelup-btn").addEventListener("click", () => {
       journey.levelsGained = 0;
       saveGame("stop");
@@ -60,15 +54,6 @@
     el("teacher-hero-btn").addEventListener("click", () => openHero("teacher"));
     el("teacher-back-btn").addEventListener("click", showCapital);
     el("hero-back-btn").addEventListener("click", closeHero);
-    el("turn-btn").addEventListener("click", onTurn);
-    el("tactic-btn").addEventListener("click", () => {
-      autoTacticIndex = (autoTacticIndex + 1) % TACTICS.length;
-      setAuto(autoOn);
-    });
-    el("skill-btn").addEventListener("click", () => {
-      skillArmed = !skillArmed;
-      refreshSkillButton();
-    });
     el("village").querySelectorAll(".hotspot").forEach(btn => {
       btn.addEventListener("click", () => openBuilding(btn.dataset.place));
     });
@@ -77,15 +62,3 @@
     });
     el("trade-hero-btn").addEventListener("click", () => openHero("trade"));
     el("trade-menu-btn").addEventListener("click", () => showScreen("menu"));
-    el("auto-btn").addEventListener("click", () => {
-      setAuto(!autoOn);
-      if (autoOn) autoStep();
-    });
-    el("speed-btn").addEventListener("click", () => {
-      autoSpeedIndex = (autoSpeedIndex + 1) % AUTO_SPEEDS.length;
-      setAuto(autoOn);
-    });
-    el("strike-reset").addEventListener("click", () => {
-      selectedStrikes.length = 0;
-      refreshSelection();
-    });

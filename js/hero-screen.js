@@ -30,7 +30,7 @@
     function heroAction(change, what) {
       const p = journey.player;
       change();
-      heroMessage = `${what}. Ударов: ${p.gear.strikes}, блоков: ${p.gear.blocks}. Урон за удар: ${damageText(p)}. Броня: ${p.gear.armor.join("/")}.`;
+      heroMessage = `${what}. Урон за удар: ${damageText(p)}. Броня: ${armorTotal(p.gear)}${p.gear.shield ? `, щит −${shieldCutOf(p.gear)}%` : ""}.`;
       renderHero();
       window.scrollTo(0, 0);
     }
@@ -187,23 +187,19 @@
 
       const fight = mk("div", "cards");
       fight.append(
-        p.spellDamage ? statCard("Заклинание", rangeText(p.spellDamage), `мана −${SPELL.cost}; без маны удар ${damageText(p)}`, "", [], "flask") : statCard("Урон за удар", damageText(p), `ударов за ход: ${p.gear.strikes}`, "", [], "sword"),
-        p.spellDamage ? statCard("Мана", `${p.maxMana}`, `в начале боя; +${BALANCE_MANA.regen} за ход`, "", [], "flask") : statCard("Шанс крита", critText(p), `по открытой зоне ×${critMultText(p)}, пробивает блок`, "", [], "star"),
+        p.spellDamage ? statCard("Заклинание", rangeText(p.spellDamage), "урон заклинаний; растёт от Интеллекта", "", [], "flask") : statCard("Урон за удар", damageText(p), p.strikeDamages.length > 1 ? `вторая рука бьёт на ${Math.round(INTENT_TUNING.offHand * 100)}%` : "оружием в руке", "", [], "sword"),
+        p.spellDamage ? statCard("Мана", `${p.maxMana}`, `в начале боя; +${BALANCE_MANA.regen} за ход`, "", [], "flask") : statCard("Шанс крита", critText(p), `крит бьёт ×${critMultText(p)}`, "", [], "star"),
         // Шанс крита показываем всем: воину по его ударам, магу по заклинанию (физический удар мага нужен только без маны).
-        ...(p.spellDamage ? [statCard("Шанс крита", `${p.spellDamage.crit}%`, `заклинания; по открытой зоне ×${critMultText(p)}`, "", [], "star")] : []),
-        statCard("Блоки за ход", `${p.gear.blocks}`, "закрывают зоны тела", "", [], "shield"),
+        ...(p.spellDamage ? [statCard("Шанс крита", `${p.spellDamage.crit}%`, `заклинания; крит бьёт ×${critMultText(p)}`, "", [], "star")] : []),
+        statCard("Броня", `${armorTotal(p.gear)}`, `гасит ${armorCutOf(p.gear)}% урона${p.gear.shield ? `; щит ещё −${shieldCutOf(p.gear)}%` : ""}`, "", [], "armor"),
         statCard("Уклонение", `${p.dodge}%`, "от каждого прошедшего удара", "", [], "feather")
       );
       body.append(mk("div", "section-title", "В бою"), fight);
 
-      const armor = mk("div", "cards");
-      const ZONE_ICONS = ["helm", "armor", "pants", "boots"];
-      ZONES.forEach((z, i) => armor.appendChild(statCard(z, `${p.gear.armor[i]}`, `гасит ${armorCutPercent(p.gear.armor[i])}% урона`, "", [], ZONE_ICONS[i])));
-      body.append(mk("div", "section-title", "Броня по зонам"), armor);
 
       const dir = mk("div", "cards");
       if (p.classKey === "mage") {
-        dir.appendChild(statCard("Класс", "Маг", "Бьёт заклинаниями, которые не держит блок. Мана и урон растут от Интеллекта.", "wide", [], "flask"));
+        dir.appendChild(statCard("Класс", "Маг", "Бьёт заклинаниями, их гасит только сопротивление магии. Мана и урон растут от Интеллекта.", "wide", [], "flask"));
       } else if (p.direction) {
         const card = statCard("Направление", DIRECTIONS[p.direction].name, DIRECTIONS[p.direction].description, "wide", [], DIRECTION_ICONS[p.direction]);
         dir.appendChild(card);
@@ -216,7 +212,7 @@
         const book = mk("div", "cards");
         p.spells.forEach(key => {
           const sp = SPELLS[key];
-          book.appendChild(statCard(sp.name, rangeText(p.spellDamage), `мана −${sp.cost}; блок не держит; крит ${p.spellDamage.crit}%`, "stat-violet", [], "flask"));
+          book.appendChild(statCard(sp.name, rangeText(p.spellDamage), `урон заклинаний; крит ${p.spellDamage.crit}%`, "stat-violet", [], "flask"));
         });
         body.append(mk("div", "section-title", "Книга заклинаний"), book);
       }
@@ -244,9 +240,9 @@
       });
       const summary = mk("div", "cards");
       summary.append(
-        statCard("Урон за удар", damageText(p), `ударов за ход: ${p.gear.strikes}`, "", [], "sword"),
-        statCard("Блоки", `${p.gear.blocks}`, "за ход", "", [], "shield"),
-        statCard("Броня", p.gear.armor.join(" / "), "голова / корпус / пояс / ноги", "", [], "armor")
+        statCard("Урон за удар", damageText(p), p.strikeDamages.length > 1 ? `вторая рука бьёт на ${Math.round(INTENT_TUNING.offHand * 100)}%` : "оружием в руке", "", [], "sword"),
+        statCard("Щит", p.gear.shield ? `−${shieldCutOf(p.gear)}%` : "нет", "срезает урон по тебе каждый ход", "", [], "shield"),
+        statCard("Броня", `${armorTotal(p.gear)}`, `гасит ${armorCutOf(p.gear)}% урона`, "", [], "armor")
       );
       body.append(mk("div", "section-title", "Итог снаряжения"), summary, mk("div", "section-title", "Надето"), cards);
     }
@@ -281,32 +277,18 @@
     }
 
     function renderHeroSkills(p, body) {
-      {
-        // Ранги умений набора (боя по намерениям): растут от применения, до стены SKILL_WALL сами.
-        const pts = p.skillPoints ?? cleanSkillPoints();
-        const ranks = mk("div", "cards");
-        heroSkillSet(p).forEach(key => {
-          const { rank, percent } = skillRank(pts[key]);
-          const power = `сила +${Math.round(rankPower(rank) * 100)}%`;
-          const sub = rank === SKILL_WALL ? `предел без учителя · ${power}` : `${percent}% до ранга ${rank + 1} · ${power}`;
-          const isMage = p.classKey === "mage";
-          ranks.appendChild(statCard(INTENT_SKILLS[key].name, `ранг ${rank}`, sub, isMage ? "stat-violet" : "", [], isMage ? "flask" : "sword"));
-        });
-        body.append(mk("div", "section-title", "Ранги умений"), ranks,
-          mk("p", "muted", "Ранг растёт от применения в бою, быстрее — если умение хорошо отвечает на приём врага."));
-      }
-      if (p.skills.learned.length === 0) return; // старые умения арены уйдут вместе со старым боем
-      const cards = mk("div", "cards");
-      p.skills.learned.forEach(key => {
-        const s = SKILLS[key];
-        const equipped = p.skills.equipped === key;
-        const button = makeButton(equipped ? "В слоте" : "Взять в бой", () => {
-          p.skills.equipped = key;
-          renderHero();
-        }, equipped);
-        cards.appendChild(bagCard(icon("star", 24), s.name, `${s.description} Перезарядка: ${s.cooldown} ходов.`, [button]));
+      // Ранги умений набора: растут от применения в бою, до стены SKILL_WALL сами.
+      const pts = p.skillPoints ?? cleanSkillPoints();
+      const ranks = mk("div", "cards");
+      const isMage = p.classKey === "mage";
+      heroSkillSet(p).forEach(key => {
+        const { rank, percent } = skillRank(pts[key]);
+        const power = `сила +${Math.round(rankPower(rank) * 100)}%`;
+        const sub = rank === SKILL_WALL ? `предел без учителя · ${power}` : `${percent}% до ранга ${rank + 1} · ${power}`;
+        ranks.appendChild(statCard(INTENT_SKILLS[key].name, `ранг ${rank}`, sub, isMage ? "stat-violet" : "", [], isMage ? "flask" : "sword"));
       });
-      body.appendChild(cards);
+      body.append(mk("div", "section-title", "Ранги умений"), ranks,
+        mk("p", "muted", "Ранг растёт от применения в бою, быстрее — если умение хорошо отвечает на приём врага."));
     }
 
     function renderHeroBag(p, body) {

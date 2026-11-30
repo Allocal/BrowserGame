@@ -1,5 +1,4 @@
     // ======================= ДАННЫЕ =======================
-    const ZONES = ["Голова", "Корпус", "Пояс", "Ноги"];
     const BASE_STAT = 5;
     const POINTS_PER_LEVEL = 2;
     // Классы. Здоровье у каждого считается по трём числам: база, за очко Выносливости, за уровень.
@@ -14,12 +13,12 @@
     const BALANCE_MANA = { regen: 2 };
     // Книга заклинаний героя хранит ключи; сами заклинания лежат здесь. Пока одно, остальные добавим позже.
     const SPELLS = { arrow: SPELL };
-    // Броня: очки брони зоны превращаются в долю срезаемого урона по формуле броня / (броня + K).
+    // Броня: очки брони превращаются в долю срезаемого урона по формуле броня / (броня + K).
     // Формула не даёт 100% при любом числе очков и работает на любых уровнях; когда появятся высокие уровни, растёт K.
     const ARMOR_K = 20;
     // Сопротивление магии врага растёт на столько очков за уровень; доля гашения — x / (x + ARMOR_K), на 35 уровне около 26%.
     const ENEMY_MAGIC_RESIST_PER_LEVEL = 0.2;
-    const ARMOR_SLOTS = ["head", "chest", "legs", "boots"]; // порядок совпадает с ZONES: голова, корпус, пояс, ноги
+    const ARMOR_SLOTS = ["head", "chest", "legs", "boots"]; // шлем, доспех, штаны, сапоги (рисунок фигуры хранит их по этому порядку)
     // Каждый следующий уровень требует примерно на 25% больше опыта: 30, 38, 47, 59, 73, 92…
     // Опыт на уровень растёт на 12% за уровень: к потолку (80) это около 2 миллионов. Старт 300, а не 30: опыт за бой — целое число, и на малых уровнях округление съедало бы долю.
     // Темп прокачки задаётся не этой кривой, а долей уровня за заход (награды считаются от неё).
@@ -59,30 +58,6 @@
       if (cop || parts.length === 0) parts.push(`${cop} мед.`);
       return parts.join(" ");
     }
-    // Умения: герой хранит только ключи (изученные и выбранное в слоте), здесь цена, условия и описание.
-    // scope: кому можно (any, класс mage или направление воина); rank: нужный ранг арены; cost: жетоны арены;
-    // auto: "free" — автопилот применяет сам, "tactic" — только если так сказано в выбранной тактике.
-    const SKILLS = {
-      powerStrike: { name: "Мощный удар", scope: "damager", cooldown: 4, rank: 0, cost: 5, auto: "free",
-                     description: "Твои удары в этом ходу наносят двойной урон." },
-      arcaneBurst: { name: "Мощный заряд", scope: "mage", cooldown: 4, rank: 0, cost: 5, auto: "free",
-                     description: "Заклинание бьёт вдвое сильнее за ту же ману." },
-      stance:      { name: "Стойка", scope: "tank", cooldown: 6, rank: 0, cost: 5, auto: "free",
-                     description: "Урон по тебе вдвое ниже в этом и двух следующих ходах." },
-      evade:       { name: "Уклонение", scope: "evader", cooldown: 6, rank: 0, cost: 5, auto: "tactic",
-                     description: "В этом ходу ни один удар врага тебя не задевает." },
-      secondWind:  { name: "Второе дыхание", scope: "any", cooldown: 8, rank: 1, cost: 10, auto: "tactic",
-                     description: "Лечит 25% максимального здоровья." }
-    };
-    // Тактики автопилота для защитных умений: healBelow — при какой доле здоровья он их применяет (0 — никогда).
-    // "stop" с тем же порогом не применяет защиту сам, а останавливает авто, чтобы игрок решил сам.
-    const TACTICS = [
-      { key: "careful",    name: "Осторожно", healBelow: 0.4 },
-      { key: "aggressive", name: "Агрессивно", healBelow: 0 },
-      { key: "stop",       name: "Остановить на защите", healBelow: 0.4 }
-    ];
-    // Числа эффектов умений (сами умения описаны выше, применяются в playTurn).
-    const SKILL_FX = { burstMult: 2, stanceFactor: 0.5, stanceTurns: 3, healShare: 0.25 };
     // Название выбранного пути героя: у мага это класс, у воина направление; null, если ещё не выбран.
     const pathNameOf = c => (c.classKey === "mage" ? CLASSES.mage.name : (c.direction ? DIRECTIONS[c.direction].name : null));
     const classOf = c => CLASSES[c.classKey] ?? CLASSES.warrior;
@@ -91,7 +66,7 @@
     const maxHealthOf = c => { const h = classOf(c).health; return h.base + h.perEndurance * statOf(c, "endurance") + h.perLevel * (c.level - 1) + bonusOf(c, "health"); };
     // Мана есть только у мага; Интеллект хранится у всех, но пока ничего не даёт воину.
     // Сопротивление магии: общий эффект Интеллекта для всех классов. Очки считаются линейно (1 за очко сверх стартовых),
-    // а в уроне проходят ту же кривую x/(x+ARMOR_K), что и броня (reduceDamage в combat.js).
+    // а в уроне проходят ту же кривую x/(x+ARMOR_K), что и броня (reduceDamage в intent-combat.js).
     const magicResistOf = c => Math.max(0, statOf(c, "intelligence") - BASE_STAT) + bonusOf(c, "magicResist");
     const maxManaOf = c => (c.classKey === "mage" ? MANA_PER_INTELLIGENCE * statOf(c, "intelligence") + bonusOf(c, "mana") : 0);
 
@@ -112,11 +87,11 @@
     const agilityBonus = c => Math.max(0, statOf(c, "agility") - BASE_STAT) + directionAgility(c);
     // Уворот как пара «очки уворота защитника против меткости нападающего» (блок «Характеристики и боевая математика»).
     // Очки уворота: Ловкость сверх стартовой (с направлением) плюс бонусы вещей «Уклонение» (теперь очки, не проценты).
-    // Шанс каждого удара считается в бою из разницы с меткостью нападающего (dodgeChance в combat.js).
+    // Шанс каждого удара считается в бою из разницы с меткостью нападающего (dodgeChance в intent-combat.js).
     const DODGE_BASE = 5;
     const DODGE_K = 7;
     const dodgeRatingOf = c => agilityBonus(c) + bonusOf(c, "dodge");
-    // Меткость: очки Внимания сверх стартовых; срезают очки уворота цели (см. dodgeChance в combat.js).
+    // Меткость: очки Внимания сверх стартовых; срезают очки уворота цели (см. dodgeChance в intent-combat.js).
     const accuracyOf = c => Math.max(0, statOf(c, "attention") - BASE_STAT);
 
     // Крит как пара: очки крита атакующего (Ловкость + бонусы вещей) против защиты от крита цели (Выносливость).
@@ -125,7 +100,7 @@
     const critRatingOf = c => agilityBonus(c) + bonusOf(c, "crit");
     const critResistOf = c => Math.max(0, statOf(c, "endurance") - BASE_STAT) + bonusOf(c, "critResist");
 
-    // Пробивание брони (Сила): очки вычитаются из брони зоны перед кривой x/(x+ARMOR_K); только для физических ударов.
+    // Пробивание брони (Сила): очки вычитаются из брони цели перед кривой x/(x+ARMOR_K); только для физических ударов.
     const PENETRATION_PER_STRENGTH = 0.5;
     const penetrationOf = c => Math.max(0, statOf(c, "strength") - BASE_STAT) * PENETRATION_PER_STRENGTH + bonusOf(c, "penetration");
 
@@ -153,11 +128,10 @@
     const BALANCE = { twoHandStrength: 4 };
 
     // Предметы. type: food / weapon1h (одноручное) / weapon2h (двуручное) / shield.
-    // Критический удар проходит сквозь блок. По незаблокированной зоне он бьёт в CRIT_MULTIPLIER раза сильнее,
-    // по заблокированной — как обычный удар (блок гасит усиление, но не сам удар).
+    // Критический удар бьёт в CRIT_MULTIPLIER раза сильнее и частично пробивает защиту умения (INTENT_TUNING.critPierce).
     // dmg — вилка прибавки к урону удара этой рукой [от, до], crit — шанс критического удара в процентах,
-    // blocks — сколько блоков добавляет щит. Урон удара = Сила + случайное число из вилки; критический удар бьёт вдвое сильнее.
-    const CRIT_MULTIPLIER = 2; // базовая сила крита: удар по открытой зоне бьёт вдвое сильнее; бонусы снаряжения «Сила крита» её увеличивают
+    // guard — очки защиты щита: каждое срезает долю входящего урона в бою. Урон удара = Сила + случайное число из вилки; критический удар бьёт вдвое сильнее.
+    const CRIT_MULTIPLIER = 2; // базовая сила крита: удар бьёт вдвое сильнее; бонусы снаряжения «Сила крита» её увеличивают
     const ENEMY_CRIT = 5;
     // price — цена покупки в меди (у трофеев вместо неё value — за сколько их покупает магазин).
     // Все трофеи пока просто трофеи; что из них станет ингредиентом, решим вместе с профессиями.
@@ -180,11 +154,11 @@
       bread:        { name: "Хлеб",           type: "food",     heal: 15,  price: 10,  description: "Восстанавливает 15 здоровья" },
       knife:        { name: "Нож",            type: "weapon1h", dmg: [2, 4],   crit: 15, shape: "knife",   price: 60,   description: "Лёгкое оружие: +2…4 к урону, шанс крита 15%" },
       sword:        { name: "Меч",            type: "weapon1h", dmg: [4, 6],   crit: 8,  shape: "sword",   price: 150,  description: "Одноручное оружие: +4…6 к урону, шанс крита 8%" },
-      axe:          { name: "Боевой топор",   type: "weapon2h", dmg: [10, 16], crit: 10, shape: "axe",     price: 300,  description: `Двуручное оружие: +10…16 к урону, шанс крита 10%, Сила в ударе ×${BALANCE.twoHandStrength}. Занимает обе руки: блок остаётся один` },
-      staff:        { name: "Посох",         type: "staff",    dmg: [3, 5],   crit: 5,  blocks: 1, shape: "staff", price: 150, description: "Посох мага: +1 блок. Без маны им можно слабо ударить" },
-      greatStaff:   { name: "Посох мудреца",  type: "staff",    dmg: [5, 7],   crit: 8,  blocks: 1, spellBonus: 3, shape: "staff", price: 700, description: "Посох мага: +1 блок и +3 к урону заклинаний" },
-      buckler:      { name: "Баклер",         type: "shield",   blocks: 1, shape: "buckler", price: 80,   description: "Малый щит: +1 блок" },
-      woodenShield: { name: "Деревянный щит", type: "shield",   blocks: 2, shape: "shield",  price: 120,  description: "Щит: +2 блока" },
+      axe:          { name: "Боевой топор",   type: "weapon2h", dmg: [10, 16], crit: 10, shape: "axe",     price: 300,  description: `Двуручное оружие: +10…16 к урону, шанс крита 10%, Сила в ударе ×${BALANCE.twoHandStrength}. Занимает обе руки: щит не взять` },
+      staff:        { name: "Посох",         type: "staff",    dmg: [3, 5],   crit: 5,  shape: "staff", price: 150, description: "Посох мага. Без маны им можно слабо ударить" },
+      greatStaff:   { name: "Посох мудреца",  type: "staff",    dmg: [5, 7],   crit: 8,  spellBonus: 3, shape: "staff", price: 700, description: "Посох мага: +3 к урону заклинаний" },
+      buckler:      { name: "Баклер",         type: "shield",   guard: 1, shape: "buckler", price: 80,   description: "Малый щит: срезает 15% урона по тебе" },
+      woodenShield: { name: "Деревянный щит", type: "shield",   guard: 2, shape: "shield",  price: 120,  description: "Щит: срезает 30% урона по тебе" },
       steelSword:   { name: "Стальной меч",   type: "weapon1h", dmg: [7, 10],  crit: 10, shape: "sword",   price: 700,  description: "Одноручное оружие: +7…10 к урону, шанс крита 10%" },
       steelKnife:   { name: "Стальной кинжал", type: "weapon1h", dmg: [4, 6],  crit: 18, shape: "knife",   price: 350,  description: "Лёгкое оружие: +4…6 к урону, шанс крита 18%" },
       greatAxe:     { name: "Секира",         type: "weapon2h", dmg: [16, 22], crit: 12, shape: "axe",     price: 1000, description: `Двуручное оружие: +16…22 к урону, шанс крита 12%, Сила в ударе ×${BALANCE.twoHandStrength}. Занимает обе руки` },
@@ -215,7 +189,7 @@
     ];
     const SELL_RATE = 0.4; // магазин покупает снаряжение за 40% цены
 
-    // Места для снаряжения. Работают руки и броня четырёх зон (шлем — голова, доспех — корпус, штаны — пояс, сапоги — ноги).
+    // Места для снаряжения. Работают руки и четыре вещи брони (шлем, доспех, штаны, сапоги).
     // Амулет и кольца заложены заранее.
     const SLOTS = [
       { key: "mainHand", name: "Основная рука", active: true },
@@ -241,10 +215,10 @@
     };
 
     // Направления воина. Выбираются у учителя в столице. Бонусы пока простые: позже направления получат свои умения.
-    // armorBonus прибавляется к броне каждой зоны, damageBonus — к урону каждого удара.
+    // armorBonus прибавляется к броне каждого из четырёх мест (всего ×4), damageBonus — к урону каждого удара.
     const DIRECTIONS = {
       tank:    { name: "Воин-танк",    armorBonus: 3, damageBonus: 0,
-                 description: "+3 брони на каждую зону тела. Держит удары: ему подходят щит и тяжёлая броня." },
+                 description: "+12 к броне. Держит удары: ему подходят щит и тяжёлая броня." },
       damager: { name: "Воин-дамагер", armorBonus: 0, damageBonus: 3,
                  description: "+3 к урону каждого удара. Бьёт сильно: ему подходят два клинка (два удара за ход)." },
       evader:  { name: "Воин-уворот",  armorBonus: 0, damageBonus: 0, agilityBonus: 3,

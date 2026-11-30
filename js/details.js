@@ -47,7 +47,7 @@
       const strengthOver = Math.max(0, statOf(p, "strength") - BASE_STAT);
       const penParts = [`Сила ${statOf(p, "strength")}: очков сверх ${BASE_STAT} — ${strengthOver}`, `×${PENETRATION_PER_STRENGTH} очка за очко`];
       part(penParts, `снаряжение +${bonusOf(p, "penetration")}`, bonusOf(p, "penetration"));
-      penParts.push("вычитается из брони зоны цели, только для физических ударов");
+      penParts.push("вычитается из брони цели, только для ударов оружием");
       attack.push({ label: "Пробивание брони", value: num(p.penetration), parts: penParts });
       sections.push({ title: "Атака", rows: attack });
 
@@ -71,13 +71,8 @@
       critResistParts.push(`враг с базой ${ENEMY_CRIT}% и без очков крита`, `каждые ${CRIT_K} очков защиты удваивают отношение «не крит к крит»`);
       defense.push({ label: "Крит по вам", value: `${critAgainst}%`, parts: critResistParts });
 
-      const main = itemOf(p.equipment.mainHand);
       const off = itemOf(p.equipment.offHand);
-      const blockParts = ["базовый 1"];
-      if (off?.type === "weapon1h") blockParts.push("оружие во второй руке +1");
-      if (off?.type === "shield") blockParts.push(`${off.name} +${off.blocks}`);
-      if (main?.type === "staff") blockParts.push(`${main.name} +${main.blocks}`);
-      defense.push({ label: "Блоки за ход", value: `${p.gear.blocks}`, parts: blockParts });
+      if (off?.type === "shield") defense.push({ label: "Щит", value: `−${shieldCutOf(p.gear)}% урона`, parts: [`${off.name}: ${off.guard} очк. защиты`, `каждое очко срезает ${Math.round(INTENT_TUNING.shieldGuard * 100)}% входящего урона, каждый ход`] });
 
       if (p.classKey === "mage") {
         const intel = statOf(p, "intelligence");
@@ -90,16 +85,16 @@
       part(resistParts, `снаряжение +${bonusOf(p, "magicResist")}`, bonusOf(p, "magicResist"));
       defense.push({ label: "Сопротивление магии", value: `${p.magicResist}`, parts: resistParts });
 
-      ZONES.forEach((zone, i) => {
-        const inst = p.equipment[ARMOR_SLOTS[i]];
-        const parts = [];
-        if (inst) {
-          parts.push(`${itemOf(inst).name} ${itemOf(inst).armor}`);
-          part(parts, `бонус предмета +${instBonus(inst, "armor")}`, instBonus(inst, "armor"));
-        } else parts.push("нет брони");
-        part(parts, `направление +${direction?.armorBonus ?? 0}`, direction?.armorBonus ?? 0);
-        defense.push({ label: `Броня: ${zone.toLowerCase()}`, value: `${p.gear.armor[i]} (гасит ${armorCutPercent(p.gear.armor[i])}%)`, parts });
+      const armorParts = [];
+      ARMOR_SLOTS.forEach(slot => {
+        const inst = p.equipment[slot];
+        if (!inst) return;
+        armorParts.push(`${itemOf(inst).name} ${itemOf(inst).armor}`);
+        part(armorParts, `бонус предмета +${instBonus(inst, "armor")}`, instBonus(inst, "armor"));
       });
+      if (!armorParts.length) armorParts.push("нет брони");
+      part(armorParts, `направление +${(direction?.armorBonus ?? 0) * ARMOR_SLOTS.length}`, direction?.armorBonus ?? 0);
+      defense.push({ label: "Броня", value: `${armorTotal(p.gear)} (гасит ${armorCutOf(p.gear)}%)`, parts: armorParts });
       sections.push({ title: "Защита", rows: defense });
 
       // ----- Внимание -----

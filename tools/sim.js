@@ -1,13 +1,14 @@
 // Симуляция баланса боёв: node tools/sim.js [бои на пару, по умолчанию 300]
 // Загружает настоящие файлы игры (без экрана) и прогоняет бои героев разных путей и уровней против всех видов врагов.
-// Для сравнения считает и старый бой с зонами (combat.js), пока он есть в коде: его числа подбирались замерами.
 // Печатает процент побед героя; в скобках — среднее число ходов.
+// Ориентиры (подобраны в ноябре 2026 по старому бою с зонами, которого больше нет): обычные враги своего уровня 85–100%,
+// вожак-босс леса 65–100%, бои на дороге проходимы с первой-второй попытки.
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
 const ROOT = path.join(__dirname, "..");
-const FILES = ["data", "catalog", "items", "bonuses", "arena", "story-data", "hero", "stats", "combat", "skills", "intent-combat", "wild"];
+const FILES = ["data", "catalog", "items", "bonuses", "arena", "story-data", "hero", "stats", "skills", "intent-combat", "wild"];
 const stub = { addEventListener() {}, getElementById: () => null, querySelectorAll: () => [] };
 const ctx = vm.createContext({ console, Math, Date, document: stub, window: {}, localStorage: { getItem: () => null, setItem() {} } });
 FILES.forEach(f => {
@@ -74,12 +75,6 @@ const result = vm.runInContext(`(() => {
     for (let i = 0; i < 300 && !out; i++) out = playIntentTurn(g, autoPickSkill(g, step)).outcome;
     return { win: out === "win", turns: g.turn };
   }
-  function oldFight(hero, foe) {
-    const g = createGame(hero, foe, []);
-    let out = null;
-    for (let i = 0; i < 300 && !out; i++) { const pick = autoPick(g); playTurn(g, pick.strikes, pick.blocks, false); out = getOutcome(g); }
-    return { win: out === "win", turns: g.turn };
-  }
   function rate(fight) {
     let wins = 0, turns = 0;
     for (let i = 0; i < N; i++) { const r = fight(); wins += r.win; turns += r.turns; }
@@ -96,22 +91,22 @@ const result = vm.runInContext(`(() => {
   out.road = {};
   for (const [kind, eq] of ROAD) {
     const mk = () => createHero("Герой", { level: 1, strength: BASE_STAT, endurance: BASE_STAT }, eq, null);
-    out.road[kind] = { old: rate(() => oldFight(mk(), makeFoe(kind, 1))), new0: rate(() => intentFight(mk(), makeFoe(kind, 1), 0)), new2: rate(() => intentFight(mk(), makeFoe(kind, 1), 2)) };
+    out.road[kind] = { blind: rate(() => intentFight(mk(), makeFoe(kind, 1), 0)), known: rate(() => intentFight(mk(), makeFoe(kind, 1), 2)) };
   }
   // Арена и лес: каждый путь на каждом уровне.
   for (const kind of KINDS) {
     out[kind] = {};
     for (const set of Object.keys(SPLITS)) {
-      out[kind][set] = LEVELS.map(L => "L" + L + " " + rate(() => oldFight(makeHero(set, L), makeFoe(kind, L))) + " → " + rate(() => intentFight(makeHero(set, L), makeFoe(kind, L), 1))).join("  ");
+      out[kind][set] = LEVELS.map(L => ("L" + L + " " + rate(() => intentFight(makeHero(set, L), makeFoe(kind, L), 1))).padEnd(14)).join(" ");
     }
   }
   return out;
 })()`, ctx);
 
-console.log("Дорога (герой ур. 1): старый бой | новый без знания | новый со знанием");
-for (const k in result.road) console.log("  " + k.padEnd(12), result.road[k].old.padEnd(10), result.road[k].new0.padEnd(10), result.road[k].new2);
+console.log("Дорога (герой ур. 1): без знания о враге | со знанием");
+for (const k in result.road) console.log("  " + k.padEnd(12), result.road[k].blind.padEnd(10), result.road[k].known);
 for (const kind of Object.keys(result).filter(k => k !== "road")) {
   console.log("");
-  console.log(kind + ": старый → новый (знание 1)");
+  console.log(kind + " (знание 1: тип приёма виден)");
   for (const set in result[kind]) console.log("  " + set.padEnd(8), result[kind][set]);
 }
