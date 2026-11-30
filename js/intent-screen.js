@@ -35,7 +35,7 @@
       el("player-name").textContent = player.name;
       el("player-max").textContent = player.maxHealth;
       const attack = player.spellDamage ? `заклинание: урон ${rangeText(player.spellDamage)}` : `урон за удар: ${damageText(player)}`;
-      const shield = player.gear.shield ? ` · щит: защита −${Math.round(SHIELD_GUARD * player.gear.shield * 100)}%` : "";
+      const shield = player.gear.shield ? ` · щит: защита −${Math.round(INTENT_TUNING.shieldGuard * player.gear.shield * 100)}%` : "";
       el("player-gear-name").textContent = `${player.gear.name} · ${attack}${shield}${armorLine(player.gear)}${dodgeLine(player)}`;
       el("player-figure").innerHTML = figureSvg(player.gear, false);
       showBot(bot);

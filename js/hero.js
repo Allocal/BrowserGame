@@ -27,7 +27,7 @@
       return {
         name: label ?? (names.length ? names.join(" + ") : "Без снаряжения"),
         strikes, blocks, hits, armor, armorPieces,
-        shield: offIsShield ? off.blocks : 0, // в бою по намерениям щит усиливает защиту (SHIELD_GUARD в intent-combat.js)
+        shield: offIsShield ? off.blocks : 0, // в бою по намерениям щит усиливает защиту (INTENT_TUNING.shieldGuard в intent-combat.js)
         mainShape: main ? main.shape : null,
         offShape: off ? off.shape : null
       };

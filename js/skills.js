@@ -53,13 +53,13 @@
 
       // ----- Воин-танк -----
       shieldBash: { name: "Удар щитом", role: "attack", source: "weapon", cost: 0, cooldown: 0,
-        hint: "Слабее обычного удара, но задевает и увёртливого врага.",
+        hint: "Чуть слабее обычного удара, но задевает и увёртливого врага.",
         goodVs: ["evasive"],
-        vs: { fast: { take: 1.0, deal: 0.7 }, heavy: { take: 1.0, deal: 0.7 }, evasive: { take: 1.0, deal: 0.7 } } },
+        vs: { fast: { take: 1.0, deal: 0.9 }, heavy: { take: 1.0, deal: 0.9 }, evasive: { take: 1.0, deal: 0.9 } } },
       wall:      { name: "Глухая защита", role: "defense", source: "weapon", cost: 0, cooldown: 0,
         hint: "Неплохо держит любой приём, даже серию. Сам не бьёшь.",
         goodVs: ["fast", "heavy"],
-        vs: { fast: { take: 0.35, deal: 0 }, heavy: { take: 0.25, deal: 0 }, evasive: { take: 0.3, deal: 0 } } },
+        vs: { fast: { take: 0.3, deal: 0 }, heavy: { take: 0.2, deal: 0 }, evasive: { take: 0.25, deal: 0 } } },
       taunt:     { name: "Вызов", role: "control", source: "weapon", cost: 0, cooldown: 3,
         hint: "Злит врага: следующим ходом он бьёт тяжело, а это легко принять на защиту.",
         goodVs: ["fast", "evasive"],
@@ -68,13 +68,13 @@
 
       // ----- Воин-дамагер -----
       doubleStrike: { name: "Двойной удар", role: "attack", source: "weapon", cost: 0, cooldown: 0,
-        hint: "Очень сильный удар. По увёртливому врагу слабо.",
+        hint: "Удар обеими руками в полную силу. По увёртливому врагу слабо.",
         goodVs: ["fast", "heavy"],
-        vs: { fast: { take: 1.0, deal: 1.3 }, heavy: { take: 1.0, deal: 1.3 }, evasive: { take: 1.0, deal: 0.4 } } },
+        vs: { fast: { take: 1.0, deal: 1.0 }, heavy: { take: 1.0, deal: 1.0 }, evasive: { take: 1.0, deal: 0.4 } } },
       counter:   { name: "Встречный удар", role: "defense", source: "weapon", cost: 0, cooldown: 0,
         hint: "Принимает часть удара и бьёт в ответ. Лучше всего против тяжёлого удара.",
         goodVs: ["heavy"],
-        vs: { fast: { take: 0.8, deal: 0.8 }, heavy: { take: 0.5, deal: 1.5 }, evasive: { take: 0.6, deal: 0.5 } } },
+        vs: { fast: { take: 0.8, deal: 0.5 }, heavy: { take: 0.5, deal: 0.9 }, evasive: { take: 0.6, deal: 0.3 } } },
       rend:      { name: "Рассечь", role: "control", source: "weapon", cost: 0, cooldown: 4,
         hint: "Удар вполсилы, рана кровоточит ещё 3 хода.",
         goodVs: ["fast", "heavy"],
@@ -83,9 +83,9 @@
 
       // ----- Воин-уворот -----
       lunge:     { name: "Выпад", role: "attack", source: "weapon", cost: 0, cooldown: 0,
-        hint: "Быстрый укол: слабее обычного удара, зато достаёт увёртливого врага.",
+        hint: "Быстрый укол: чуть слабее обычного удара, зато достаёт увёртливого врага в полную силу.",
         goodVs: ["evasive"],
-        vs: { fast: { take: 1.0, deal: 0.8 }, heavy: { take: 1.0, deal: 0.8 }, evasive: { take: 1.0, deal: 0.9 } } },
+        vs: { fast: { take: 1.0, deal: 0.9 }, heavy: { take: 1.0, deal: 0.9 }, evasive: { take: 1.0, deal: 1.0 } } },
       sidestep:  { name: "Уход", role: "defense", source: "weapon", cost: 0, cooldown: 0,
         hint: "Уходишь с линии: тяжёлый удар почти мимо, серию наполовину. Бьёшь слабо.",
         goodVs: ["heavy"],

@@ -35,8 +35,11 @@
       fighter:     { combo: 3, swing: 3, parry: 3 }
     };
 
-    // Ручки баланса нового боя: множители урона героя и врага. Бой по намерениям должен идти дольше старого, иначе решать нечего.
-    const INTENT_TUNING = { heroDamage: 0.4, enemyDamage: 0.4 };
+    // Ручки баланса нового боя (подбираются симуляцией: node tools/sim.js). heroDamage и enemyDamage — множители урона героя и врага;
+    // offHand — доля урона второй руки: два клинка сильнее одного, но не вдвое; shieldGuard — какую долю входящего урона
+    // срезает каждое очко блока щита, каждый ход, а не только при защите (так щит уравновешивает вторую руку).
+    // critPierce — какую долю защиты умения пробивает крит врага (1 — всю, 0 — защита гасит и крит).
+    const INTENT_TUNING = { heroDamage: 0.6, enemyDamage: 0.33, offHand: 0.35, shieldGuard: 0.15, critPierce: 0.5 };
 
     // Приём врага на этот ход: рулетка по весам. Прошлые ходы не учитываются: серии одинаковых приёмов такая же случайность, как серия уворотов.
     function pickMove(monsterKind) {
@@ -62,8 +65,6 @@
     // Средняя броня по четырём зонам: в бою по намерениям зон нет, поэтому броня считается одной цифрой.
     const meanArmor = c => c.gear.armor.reduce((a, b) => a + b, 0) / c.gear.armor.length;
 
-    // Щит: каждое очко блока щита срезает ещё эту долю урона, когда воин защищается (у мага и без щита 0).
-    const SHIELD_GUARD = 0.15;
 
     // Что враг делает герою за ход: приём game.move, ответ героя answerKey. Возвращает удары и общий урон.
     // Урон по герою считаем сразу, но здоровье меняет вызывающий код: так проще проверять расчёт отдельно от боя.
@@ -71,26 +72,27 @@
       const move = MOVES[game.move];
       const skill = INTENT_SKILLS[answerKey];
       const answer = skill.vs[vsKind(game.move)];
+      // Ранг защиты срезает ещё больше урона (у остальных умений take не трогаем: они и не защищают); щит работает всегда.
       let take = answer.take;
-      if (skill.role === "defense") {
-        // Ранг защиты и щит срезают ещё больше урона; у остальных умений take не трогаем (они и не защищают).
-        take *= 1 - rankBonus(game, answerKey);
-        take *= 1 - SHIELD_GUARD * (game.player.gear.shield ?? 0);
-      }
+      if (skill.role === "defense") take *= 1 - rankBonus(game, answerKey);
+      const shield = 1 - INTENT_TUNING.shieldGuard * (game.player.gear.shield ?? 0);
       const weaken = game.weakenTurns > 0 ? game.weakenFactor : 1;
       const profile = game.bot.strikeDamages[0];
       const hits = Array.from({ length: move.hits }, () => {
         const crit = Math.random() * 100 < critChance(profile, game.bot, game.player);
         const dodged = Math.random() * 100 < dodgeChance(game.player, game.bot);
-        // Крит пробивает защиту: срез ответа (take) к нему не применяется (решение по умолчанию, см. документ).
-        const raw = randInt(profile.min, profile.max) * INTENT_TUNING.enemyDamage * move.power * weaken * (crit ? (profile.critMult ?? CRIT_MULTIPLIER) : take);
+        // Крит бьёт сильнее и частично пробивает защиту умения (доля critPierce); щит держит и крит.
+        const guard = crit ? (profile.critMult ?? CRIT_MULTIPLIER) * (take + (1 - take) * INTENT_TUNING.critPierce) : take;
+        const raw = randInt(profile.min, profile.max) * INTENT_TUNING.enemyDamage * move.power * weaken * shield * guard;
         return { crit, dodged, damage: dodged ? 0 : reduceDamage(Math.round(raw), meanArmor(game.player)) };
       });
       return { hits, total: hits.reduce((sum, h) => sum + h.damage, 0) };
     }
 
-    // Чем бьёт герой: заклинание — один профиль урона мага; оружие — профиль каждой руки (два клинка бьют дважды).
-    const heroProfiles = (game, skill) => (skill.source === "spell" ? [game.player.spellDamage] : game.player.strikeDamages);
+    // Чем бьёт герой: заклинание — один профиль урона мага; оружие — профиль каждой руки, вторая рука бьёт с долей offHand.
+    const heroProfiles = (game, skill) => (skill.source === "spell"
+      ? [{ profile: game.player.spellDamage, share: 1 }]
+      : game.player.strikeDamages.map((profile, i) => ({ profile, share: i === 0 ? 1 : INTENT_TUNING.offHand })));
 
     // Что гасит удар героя: заклинание — сопротивление магии, оружие — средняя броня врага минус пробивание (Сила).
     const heroDefense = (game, skill) => (skill.source === "spell"
@@ -112,12 +114,12 @@
       const mult = INTENT_TUNING.heroDamage * (1 + rankBonus(game, skillKey));
       const profiles = heroProfiles(game, skill);
       // Средний урон одного хода без случайностей: от него считается кровотечение.
-      result.unit = profiles.reduce((sum, pr) => sum + (pr.min + pr.max) / 2, 0) * mult;
+      result.unit = profiles.reduce((sum, h) => sum + (h.profile.min + h.profile.max) / 2 * h.share, 0) * mult;
       if (answer.deal > 0) {
-        const parts = profiles.map(profile => {
+        const parts = profiles.map(({ profile, share }) => {
           const crit = Math.random() * 100 < critChance(profile, game.player, game.bot);
           const dodged = Math.random() * 100 < dodgeChance(game.bot, game.player);
-          const raw = randInt(profile.min, profile.max) * mult * (crit ? (profile.critMult ?? CRIT_MULTIPLIER) : 1) * answer.deal;
+          const raw = randInt(profile.min, profile.max) * mult * share * (crit ? (profile.critMult ?? CRIT_MULTIPLIER) : 1) * answer.deal;
           return { crit, dodged, damage: dodged ? 0 : reduceDamage(Math.round(raw), heroDefense(game, skill)) };
         });
         result.damage = parts.reduce((sum, x) => sum + x.damage, 0);
@@ -283,27 +285,78 @@
     }
 
 
-    // Автопилот боя по намерениям. Знает о враге ровно то, что знает герой (ступень step): вслепую бьёт атакой набора,
-    // а при знании типа приёма выбирает умение с лучшим ответом по таблице vs. noise — доля ошибочных ходов:
-    // хороший игрок вручную немного лучше (числа черновые).
-    const INTENT_AUTO = { noise: 0.1, lowHealth: 0.3, threat: { fast: 1.0, heavy: 1.2, evasive: 0.6, stunned: 0 }, controlBonus: 0.4 };
+    // Автопилот боя по намерениям. Знает о враге ровно то, что знает герой (ступень step): зная тип приёма, отвечает на него,
+    // вслепую исходит из привычек вида (весов его приёмов). Выбирает умение по ожидаемому исходу хода: какую долю здоровья врага
+    // снимет и какую долю своего потеряет, плюс польза воздействия. noise — доля ошибочных ходов: хороший игрок вручную лучше.
+    // lowHealth — ниже этой доли здоровья своё здоровье ценится вдвое (осторожнее). Числа черновые.
+    const INTENT_AUTO = { noise: 0.1, lowHealth: 0.3 };
 
-    // Насколько умение хорошо против типа приёма: свой удар плюс сбережённое здоровье (с весом опасности приёма),
-    // плюс немного за воздействие, если оно ещё не действует.
-    function autoScore(game, key, kind) {
+    const avgHit = d => (d.min + d.max) / 2;
+
+    // Ожидаемый урон врага за приём moveKey, если герой отвечает умением key (средний удар, без критов и уворотов).
+    function expectEnemy(game, key, moveKey) {
+      const move = MOVES[moveKey];
+      if (move.hits === 0) return 0;
       const skill = INTENT_SKILLS[key];
-      const vs = skill.vs[kind === "stunned" ? "heavy" : kind];
-      const effectIdle = skill.effect && !(skill.effect.weaken && game.weakenTurns > 0) && !(skill.effect.bleed && game.bleed.turns > 0);
-      return vs.deal + (1 - vs.take) * INTENT_AUTO.threat[kind] + (effectIdle ? INTENT_AUTO.controlBonus : 0);
+      let take = skill.vs[vsKind(moveKey)].take * (1 - INTENT_TUNING.shieldGuard * (game.player.gear.shield ?? 0));
+      if (skill.role === "defense") take *= 1 - rankBonus(game, key);
+      const weaken = game.weakenTurns > 1 ? game.weakenFactor : 1;
+      const raw = avgHit(game.bot.strikeDamages[0]) * INTENT_TUNING.enemyDamage * move.power * weaken * take;
+      return reduceDamage(Math.round(raw), meanArmor(game.player)) * move.hits;
+    }
+
+    // Ожидаемый урон героя умением key против приёма moveKey.
+    function expectHero(game, key, moveKey) {
+      const skill = INTENT_SKILLS[key];
+      const deal = skill.vs[vsKind(moveKey)].deal;
+      if (deal <= 0) return 0;
+      const mult = INTENT_TUNING.heroDamage * (1 + rankBonus(game, key)) * deal;
+      return heroProfiles(game, skill).reduce((sum, h) => sum + reduceDamage(Math.round(avgHit(h.profile) * h.share * mult), heroDefense(game, skill)), 0);
+    }
+
+    // Средний урон врага за обычный ход (по привычкам вида, герой отвечает атакой): мерка пользы воздействий.
+    function enemyTurnValue(game) {
+      const table = MONSTER_MOVES[game.monsterKind];
+      const total = Object.values(table).reduce((a, b) => a + b, 0);
+      const attack = game.skillSet.find(k => INTENT_SKILLS[k].role === "attack") ?? game.skillSet[0];
+      return Object.keys(table).reduce((sum, m) => sum + expectEnemy(game, attack, m) * table[m] / total, 0);
+    }
+
+    // Польза воздействия в уроне (свой урон или сбережённое здоровье), если оно сработает. Нули, если такое уже действует.
+    function effectValue(game, key) {
+      const fx = INTENT_SKILLS[key].effect;
+      const none = { dealt: 0, saved: 0 };
+      if (!fx) return none;
+      if (fx.weaken) return game.weakenTurns > 1 ? none : { dealt: 0, saved: enemyTurnValue(game) * (1 - fx.weaken) * fx.turns };
+      if (fx.bleed) {
+        if (game.bleed.turns > 1) return none;
+        const unit = heroProfiles(game, INTENT_SKILLS[key]).reduce((sum, h) => sum + avgHit(h.profile) * h.share, 0) * INTENT_TUNING.heroDamage;
+        return { dealt: unit * fx.bleed * fx.turns, saved: 0 };
+      }
+      if (fx.stun) return { dealt: 0, saved: enemyTurnValue(game) };
+      if (fx.taunt) return { dealt: 0, saved: enemyTurnValue(game) * 0.5 }; // тяжёлый удар легко принять на защиту
+      return none;
+    }
+
+    // Оценка умения против приёма: доля здоровья врага, которую снимем, минус доля своего, которую потеряем.
+    function autoScore(game, key, moveKey) {
+      const fx = effectValue(game, key);
+      const chance = INTENT_SKILLS[key].effect ? 0.7 : 0; // примерный шанс срабатывания
+      const dealt = expectHero(game, key, moveKey) + fx.dealt * chance;
+      const lost = expectEnemy(game, key, moveKey) - fx.saved * chance;
+      const caution = game.player.health / game.player.maxHealth < INTENT_AUTO.lowHealth ? 2 : 1;
+      return dealt / Math.max(1, game.bot.health) - caution * lost / Math.max(1, game.player.health);
     }
 
     function autoPickSkill(game, step) {
       const usable = battleSkills(game).filter(key => canUseSkill(game, key));
       if (usable.length === 0) return null;
       if (Math.random() < INTENT_AUTO.noise) return usable[Math.floor(Math.random() * usable.length)];
-      const byRole = role => usable.find(key => INTENT_SKILLS[key].role === role);
-      if (game.player.health / game.player.maxHealth < INTENT_AUTO.lowHealth && byRole("defense")) return byRole("defense");
-      if (step < 1 && MOVES[game.move].kind !== "stunned") return byRole("attack") ?? usable[0];
-      const kind = MOVES[game.move].kind;
-      return usable.reduce((best, key) => (autoScore(game, key, kind) > autoScore(game, best, kind) ? key : best));
+      const known = step >= 1 || MOVES[game.move].kind === "stunned";
+      const table = MONSTER_MOVES[game.monsterKind];
+      const total = Object.values(table).reduce((a, b) => a + b, 0);
+      // Зная приём, считаем по нему; вслепую — среднее по привычкам вида.
+      const score = key => (known ? autoScore(game, key, game.move)
+        : Object.keys(table).reduce((sum, m) => sum + autoScore(game, key, m) * table[m] / total, 0));
+      return usable.reduce((best, key) => (score(key) > score(best) ? key : best));
     }
